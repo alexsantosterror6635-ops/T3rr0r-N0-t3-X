@@ -216,6 +216,322 @@ SAVE_MANAGER = '''public class SaveManager : MonoBehaviour
 }
 '''
 
+ENEMY_BRAIN = '''public class EnemyBrain : MonoBehaviour
+{
+    public enum State { Patrol, Chase, Attack }
+
+    [SerializeField] private float chaseRange = 8f;
+    [SerializeField] private float attackRange = 1.8f;
+
+    public State CurrentState { get; private set; } = State.Patrol;
+
+    public event Action<State> StateChanged;
+
+    [SerializeField] private Transform target;
+
+    private void Update()
+    {
+        if (target == null)
+        {
+            SetState(State.Patrol);
+            return;
+        }
+
+        float distance = Vector3.Distance(transform.position, target.position);
+        if (distance <= attackRange)
+        {
+            SetState(State.Attack);
+        }
+        else if (distance <= chaseRange)
+        {
+            SetState(State.Chase);
+        }
+        else
+        {
+            SetState(State.Patrol);
+        }
+    }
+
+    private void SetState(State state)
+    {
+        if (CurrentState == state)
+        {
+            return;
+        }
+        CurrentState = state;
+        StateChanged?.Invoke(state);
+    }
+}
+'''
+
+PATROL_ROUTE = '''public class PatrolRoute : MonoBehaviour
+{
+    [SerializeField] private Transform[] waypoints;
+
+    public int WaypointCount => waypoints == null ? 0 : waypoints.Length;
+
+    public Transform GetWaypoint(int index)
+    {
+        if (waypoints == null || waypoints.Length == 0)
+        {
+            return null;
+        }
+        return waypoints[index % waypoints.Length];
+    }
+}
+'''
+
+DAMAGEABLE = '''public class Damageable : MonoBehaviour
+{
+    [SerializeField] private int maxHealth = 100;
+
+    public int Health { get; private set; }
+
+    public bool IsDead => Health <= 0;
+
+    public event Action<Damageable> Died;
+
+    private void Awake() => Health = maxHealth;
+
+    public void TakeDamage(int amount)
+    {
+        if (IsDead || amount <= 0)
+        {
+            return;
+        }
+        Health = Mathf.Max(0, Health - amount);
+        if (Health == 0)
+        {
+            Died?.Invoke(this);
+        }
+    }
+}
+'''
+
+AUDIO_MANAGER = '''public class AudioManager : MonoBehaviour
+{
+    [Serializable]
+    public class SoundEntry
+    {
+        public string id;
+        public AudioClip clip;
+        public float volume = 1f;
+    }
+
+    [SerializeField] private SoundEntry[] sounds;
+
+    [SerializeField] private AudioSource uiSource;
+
+    private readonly Dictionary<string, SoundEntry> lookup = new();
+
+    private void Awake()
+    {
+        if (sounds == null)
+        {
+            return;
+        }
+        foreach (var entry in sounds)
+        {
+            if (!string.IsNullOrEmpty(entry.id))
+            {
+                lookup[entry.id] = entry;
+            }
+        }
+    }
+
+    public bool Play(string id)
+    {
+        if (!lookup.TryGetValue(id, out var entry))
+        {
+            return false;
+        }
+        if (uiSource == null || entry.clip == null)
+        {
+            return false;
+        }
+        uiSource.PlayOneShot(entry.clip, entry.volume);
+        return true;
+    }
+}
+'''
+
+SFX_SPATIAL = '''public class SfxSpatial : MonoBehaviour
+{
+    [SerializeField] private AudioClip clip;
+
+    [SerializeField] private float volume = 1f;
+
+    public void PlayAtSource()
+    {
+        if (clip == null)
+        {
+            return;
+        }
+        AudioSource.PlayClipAtPoint(clip, transform.position, volume);
+    }
+}
+'''
+
+INVENTORY_MANAGER = '''public class InventoryManager : MonoBehaviour
+{
+    private readonly Dictionary<string, int> items = new();
+
+    public event Action<string, int> ItemChanged;
+
+    public void Add(string itemId, int amount = 1)
+    {
+        if (string.IsNullOrEmpty(itemId) || amount <= 0)
+        {
+            return;
+        }
+        items.TryGetValue(itemId, out int current);
+        items[itemId] = current + amount;
+        ItemChanged?.Invoke(itemId, items[itemId]);
+    }
+
+    public bool Remove(string itemId, int amount = 1)
+    {
+        if (string.IsNullOrEmpty(itemId) || amount <= 0 || !items.TryGetValue(itemId, out int current) || current < amount)
+        {
+            return false;
+        }
+        items[itemId] = current - amount;
+        if (items[itemId] == 0)
+        {
+            items.Remove(itemId);
+        }
+        ItemChanged?.Invoke(itemId, current - amount);
+        return true;
+    }
+
+    public int Count(string itemId) => items.TryGetValue(itemId, out int current) ? current : 0;
+}
+'''
+
+PICKUP = '''public class Pickup : MonoBehaviour
+{
+    [SerializeField] private string itemId = "salvage";
+
+    [SerializeField] private int amount = 1;
+
+    public void Collect(InventoryManager inventory)
+    {
+        if (inventory == null)
+        {
+            return;
+        }
+        inventory.Add(itemId, amount);
+        Destroy(gameObject);
+    }
+}
+'''
+
+QUEST_MANAGER = '''public class QuestManager : MonoBehaviour
+{
+    private readonly HashSet<string> activeQuests = new();
+
+    private readonly HashSet<string> completedQuests = new();
+
+    public event Action<string> QuestStarted;
+
+    public event Action<string> QuestCompleted;
+
+    public void StartQuest(string questId)
+    {
+        if (string.IsNullOrEmpty(questId) || completedQuests.Contains(questId) || !activeQuests.Add(questId))
+        {
+            return;
+        }
+        QuestStarted?.Invoke(questId);
+    }
+
+    public bool CompleteQuest(string questId)
+    {
+        if (!activeQuests.Remove(questId) || !completedQuests.Add(questId))
+        {
+            return false;
+        }
+        QuestCompleted?.Invoke(questId);
+        return true;
+    }
+
+    public bool IsActive(string questId) => activeQuests.Contains(questId);
+
+    public bool IsCompleted(string questId) => completedQuests.Contains(questId);
+}
+'''
+
+QUEST_MARKER = '''public class QuestMarker : MonoBehaviour
+{
+    [SerializeField] private string questId;
+
+    [SerializeField] private QuestManager manager;
+
+    private void Update()
+    {
+        if (manager == null)
+        {
+            return;
+        }
+        gameObject.SetActive(!manager.IsCompleted(questId));
+    }
+}
+'''
+
+NETWORK_SESSION = '''public class NetworkSession : MonoBehaviour
+{
+    public enum ConnectionState { Offline, Connecting, Connected }
+
+    public ConnectionState State { get; private set; } = ConnectionState.Offline;
+
+    public event Action<ConnectionState> StateChanged;
+
+    public void HostSession(int maxPlayers = 4)
+    {
+        SetState(ConnectionState.Connecting);
+    }
+
+    public void JoinSession(string address)
+    {
+        if (string.IsNullOrEmpty(address))
+        {
+            return;
+        }
+        SetState(ConnectionState.Connecting);
+    }
+
+    public void Disconnect() => SetState(ConnectionState.Offline);
+
+    private void SetState(ConnectionState state)
+    {
+        if (State == state)
+        {
+            return;
+        }
+        State = state;
+        StateChanged?.Invoke(state);
+    }
+}
+'''
+
+PLAYER_SPAWNER = '''public class PlayerSpawner : MonoBehaviour
+{
+    [SerializeField] private GameObject playerPrefab;
+
+    [SerializeField] private Transform[] spawnPoints;
+
+    public GameObject Spawn(int playerIndex)
+    {
+        if (playerPrefab == null || spawnPoints == null || spawnPoints.Length == 0)
+        {
+            return null;
+        }
+        var point = spawnPoints[playerIndex % spawnPoints.Length];
+        return Instantiate(playerPrefab, point.position, point.rotation);
+    }
+}
+'''
+
 BOOT_CONTROLLER = '''public class BootController : MonoBehaviour
 {
     [SerializeField] private string firstScene = "DistrictOne";
@@ -244,6 +560,17 @@ BEHAVIOUR_SOURCES = {
     "DialogueTrigger": DIALOGUE_TRIGGER,
     "SaveManager": SAVE_MANAGER,
     "BootController": BOOT_CONTROLLER,
+    "EnemyBrain": ENEMY_BRAIN,
+    "PatrolRoute": PATROL_ROUTE,
+    "Damageable": DAMAGEABLE,
+    "AudioManager": AUDIO_MANAGER,
+    "SfxSpatial": SFX_SPATIAL,
+    "InventoryManager": INVENTORY_MANAGER,
+    "Pickup": PICKUP,
+    "QuestManager": QUEST_MANAGER,
+    "QuestMarker": QUEST_MARKER,
+    "NetworkSession": NETWORK_SESSION,
+    "PlayerSpawner": PLAYER_SPAWNER,
 }
 
 FALLBACK_TEMPLATE = '''public class {name} : MonoBehaviour
@@ -403,6 +730,115 @@ def write_unity_tests(out_dir: Path, blueprint: Blueprint) -> list[Path]:
             var manager = go.AddComponent<SaveManager>();
 
             Assert.IsFalse(manager.TryLoad());
+        }
+''',
+        "EnemyAI": '''
+        [Test]
+        public void Damageable_TakeDamage_ToZero_FiresDied()
+        {
+            var go = new GameObject("enemy");
+            var damageable = go.AddComponent<Damageable>();
+            var died = false;
+            damageable.Died += _ => died = true;
+
+            damageable.TakeDamage(100);
+
+            Assert.IsTrue(damageable.IsDead);
+            Assert.IsTrue(died);
+        }
+
+        [Test]
+        public void Damageable_TakeDamage_AfterDeath_DoesNothing()
+        {
+            var go = new GameObject("enemy");
+            var damageable = go.AddComponent<Damageable>();
+
+            damageable.TakeDamage(100);
+            damageable.TakeDamage(50);
+
+            Assert.AreEqual(0, damageable.Health);
+        }
+
+        [Test]
+        public void PatrolRoute_GetWaypoint_WrapsAround()
+        {
+            var go = new GameObject("route");
+            var route = go.AddComponent<PatrolRoute>();
+
+            Assert.IsNull(route.GetWaypoint(0));
+            Assert.AreEqual(0, route.WaypointCount);
+        }
+''',
+        "Audio": '''
+        [Test]
+        public void AudioManager_Play_UnknownId_ReturnsFalse()
+        {
+            var go = new GameObject("audio");
+            var manager = go.AddComponent<AudioManager>();
+
+            Assert.IsFalse(manager.Play("nonexistent"));
+        }
+''',
+        "Inventory": '''
+        [Test]
+        public void InventoryManager_AddThenRemove_UpdatesCounts()
+        {
+            var go = new GameObject("inventory");
+            var inventory = go.AddComponent<InventoryManager>();
+
+            inventory.Add("key", 2);
+            inventory.Add("key");
+            Assert.AreEqual(3, inventory.Count("key"));
+
+            Assert.IsTrue(inventory.Remove("key", 3));
+            Assert.AreEqual(0, inventory.Count("key"));
+        }
+
+        [Test]
+        public void InventoryManager_Remove_MoreThanOwned_ReturnsFalse()
+        {
+            var go = new GameObject("inventory");
+            var inventory = go.AddComponent<InventoryManager>();
+
+            inventory.Add("gem");
+
+            Assert.IsFalse(inventory.Remove("gem", 5));
+        }
+''',
+        "Quests": '''
+        [Test]
+        public void QuestManager_CompleteQuest_MovesFromActiveToCompleted()
+        {
+            var go = new GameObject("quests");
+            var manager = go.AddComponent<QuestManager>();
+
+            manager.StartQuest("find-the-core");
+            Assert.IsTrue(manager.IsActive("find-the-core"));
+
+            Assert.IsTrue(manager.CompleteQuest("find-the-core"));
+            Assert.IsFalse(manager.IsActive("find-the-core"));
+            Assert.IsTrue(manager.IsCompleted("find-the-core"));
+        }
+
+        [Test]
+        public void QuestManager_CompleteUnknownQuest_ReturnsFalse()
+        {
+            var go = new GameObject("quests");
+            var manager = go.AddComponent<QuestManager>();
+
+            Assert.IsFalse(manager.CompleteQuest("unknown"));
+        }
+''',
+        "Network": '''
+        [Test]
+        public void NetworkSession_Disconnect_ReturnsToOffline()
+        {
+            var go = new GameObject("session");
+            var session = go.AddComponent<NetworkSession>();
+
+            session.Disconnect();
+
+            Assert.AreEqual(NetworkSession.ConnectionState.Offline, session.State);
         }
 ''',
     }

@@ -22,6 +22,40 @@ def test_offline_pipeline_generates_full_project(tmp_path: Path):
     assert ".gitignore" in generated
 
 
+def test_expanded_systems_are_generated_with_tests(tmp_path: Path):
+    run_pipeline("climbing VR game", tmp_path / "out", offline=True)
+
+    root = tmp_path / "out"
+    expected_scripts = [
+        "Assets/Scripts/EnemyAI/EnemyBrain.cs",
+        "Assets/Scripts/EnemyAI/PatrolRoute.cs",
+        "Assets/Scripts/EnemyAI/Damageable.cs",
+        "Assets/Scripts/Audio/AudioManager.cs",
+        "Assets/Scripts/Inventory/InventoryManager.cs",
+        "Assets/Scripts/Inventory/Pickup.cs",
+        "Assets/Scripts/Quests/QuestManager.cs",
+        "Assets/Scripts/Network/NetworkSession.cs",
+        "Assets/Scripts/Network/PlayerSpawner.cs",
+    ]
+    for relative in expected_scripts:
+        assert (root / relative).exists(), f"missing {relative}"
+
+    for test_file in ["EnemyAITests.cs", "InventoryTests.cs", "QuestsTests.cs", "NetworkTests.cs", "AudioTests.cs"]:
+        assert (root / "Assets/Tests/EditMode" / test_file).exists(), f"missing {test_file}"
+
+
+def test_enemy_ai_generated_script_matches_test_api(tmp_path: Path):
+    run_pipeline("climbing VR game", tmp_path / "out", offline=True)
+
+    damageable = (tmp_path / "out/Assets/Scripts/EnemyAI/Damageable.cs").read_text(encoding="utf-8")
+    assert "public void TakeDamage(int amount)" in damageable
+    assert "public bool IsDead" in damageable
+
+    inventory = (tmp_path / "out/Assets/Scripts/Inventory/InventoryManager.cs").read_text(encoding="utf-8")
+    assert "public void Add(string itemId, int amount = 1)" in inventory
+    assert "public bool Remove(string itemId, int amount = 1)" in inventory
+
+
 def test_offline_pipeline_blueprint_is_valid_json(tmp_path: Path):
     run_pipeline("climbing VR game", tmp_path / "out", offline=True)
 
