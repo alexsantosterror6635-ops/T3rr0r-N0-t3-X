@@ -239,9 +239,17 @@ function cachePut(key, value) {
   } catch { /* armazenamento cheio: ignore */ }
 }
 async function hashKey(text) {
-  const data = new TextEncoder().encode(text);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+  if (window.crypto?.subtle) {
+    const data = new TextEncoder().encode(text);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return 'fnv' + (hash >>> 0).toString(16) + '_' + text.length;
 }
 
 async function wikiResearch(question) {
@@ -329,6 +337,8 @@ async function send() {
   }
 
   busy = true; sendBtn.disabled = true; input.value = ''; input.style.height = 'auto';
+  const suggestions = $('suggestions');
+  if (suggestions) suggestions.remove();
   addMessage('user', escapeHtml(question));
   const deep = $('researchBtn').classList.contains('active');
   const typing = addMessage('bot', '<span class="typing"><i></i><i></i><i></i></span>');
@@ -381,7 +391,8 @@ async function send() {
     addMessage('error', '⚠️ ' + escapeHtml(error.message || 'Falha inesperada.') +
       '<br><small>Verifique a chave nas configurações (⚙) ou tente outro provedor.</small>');
   } finally {
-    busy = false; sendBtn.disabled = false; input.focus();
+    busy = false; sendBtn.disabled = false;
+    if (window.matchMedia('(pointer: fine)').matches) input.focus();
   }
 }
 
