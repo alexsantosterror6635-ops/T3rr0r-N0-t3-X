@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1420">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Aurora IA</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg">
+<style>
+  :root {
+    --bg: #0f1420; --panel: #171e2e; --panel2: #1f2941; --text: #e8ecf7;
+    --muted: #8b96b3; --accent: #7c9cff; --accent2: #ffd166; --user: #2b4acb;
+    --err: #ff6b7a; --ok: #4ade80; --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+    padding-top: max(14px, env(safe-area-inset-top));
+    background: var(--panel); border-bottom: 1px solid #232c44;
+  }
+  header .logo { width: 34px; height: 34px; border-radius: 10px; background: var(--panel2);
+    display: grid; place-items: center; font-size: 18px; }
+  header h1 { font-size: 17px; font-weight: 700; flex: 1; }
+  header h1 small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .iconbtn { background: var(--panel2); border: none; color: var(--text); width: 38px; height: 38px;
+    border-radius: 12px; font-size: 17px; cursor: pointer; }
+  .iconbtn.active { background: var(--accent); color: #0b1020; }
+
+  main { flex: 1; overflow-y: auto; padding: 16px 14px 8px; scroll-behavior: smooth; }
+  .msg { max-width: 86%; margin-bottom: 12px; padding: 11px 14px; border-radius: var(--radius);
+    line-height: 1.5; font-size: 15px; word-wrap: break-word; white-space: pre-wrap; }
+  .msg.user { background: var(--user); margin-left: auto; border-bottom-right-radius: 5px; }
+  .msg.bot { background: var(--panel2); border-bottom-left-radius: 5px; }
+  .msg.bot a { color: var(--accent); }
+  .msg .src { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .msg.error { background: #3a1620; color: #ffb3bc; }
+  .msg.system { background: transparent; color: var(--muted); font-size: 13px; text-align: center;
+    max-width: 100%; }
+  .typing { display: inline-flex; gap: 5px; padding: 4px 2px; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+    animation: blink 1.2s infinite; }
+  .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%,80%,100% { opacity: .25; } 40% { opacity: 1; } }
+
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 2px 12px; }
+  .suggestions button { background: var(--panel2); color: var(--text); border: 1px solid #2a3552;
+    border-radius: 999px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+
+  footer { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--panel);
+    border-top: 1px solid #232c44; }
+  .inputrow { display: flex; gap: 8px; align-items: flex-end; }
+  textarea {
+    flex: 1; background: var(--panel2); color: var(--text); border: 1px solid #2a3552;
+    border-radius: 18px; padding: 12px 16px; font-size: 15px; resize: none;
+    max-height: 120px; font-family: inherit; outline: none; line-height: 1.4;
+  }
+  textarea:focus { border-color: var(--accent); }
+  #sendBtn { background: var(--accent); color: #0b1020; border: none; width: 46px; height: 46px;
+    border-radius: 50%; font-size: 19px; cursor: pointer; flex-shrink: 0; }
+  #sendBtn:disabled { opacity: .45; }
+
+  dialog {
+    background: var(--panel); color: var(--text); border: 1px solid #2a3552;
+    border-radius: 20px; padding: 20px; width: min(92vw, 480px); max-height: 84vh;
+  }
+  dialog::backdrop { background: rgba(5, 8, 15, .7); }
+  dialog h2 { font-size: 18px; margin-bottom: 4px; }
+  dialog .hint { font-size: 13px; color: var(--muted); margin-bottom: 14px; line-height: 1.45; }
+  dialog label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
+  dialog input, dialog select {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid #2a3552;
+    border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; font-family: inherit;
+  }
+  dialog input:focus, dialog select:focus { border-color: var(--accent); }
+  dialog .row { display: flex; gap: 10px; margin-top: 18px; }
+  dialog button.primary {
+    flex: 1; background: var(--accent); color: #0b1020; border: none; border-radius: 12px;
+    padding: 12px; font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  dialog button.ghost {
+    background: transparent; color: var(--muted); border: 1px solid #2a3552; border-radius: 12px;
+    padding: 12px 16px; cursor: pointer; font-size: 14px;
+  }
+  dialog .status { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  dialog .status.ok { color: var(--ok); } dialog .status.err { color: var(--err); }
+  dialog details { margin-top: 12px; }
+  dialog details summary { font-size: 13px; color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">✦</div>
+  <h1 id="appTitle">Aurora IA<small id="providerLabel">sem provedor configurado</small></h1>
+  <button class="iconbtn" id="researchBtn" title="Pesquisa profunda (Wikipédia)">🌐</button>
+  <button class="iconbtn" id="clearBtn" title="Limpar conversa">🗑</button>
+  <button class="iconbtn" id="settingsBtn" title="Configurações">⚙</button>
+</header>
+
+<main id="chat">
+  <div class="suggestions" id="suggestions">
+    <button>Explique a fotossíntese de forma simples</button>
+    <button>O que é inteligência artificial?</button>
+    <button>Ideias de jantar saudável</button>
+    <button>Resuma as regras do xadrez</button>
+  </div>
+</main>
+
+<footer>
+  <div class="inputrow">
+    <textarea id="input" rows="1" placeholder="Digite sua pergunta…"></textarea>
+    <button id="sendBtn" title="Enviar">➤</button>
+  </div>
+</footer>
+
+<dialog id="settingsDlg">
+  <h2>Configurações</h2>
+  <p class="hint">
+    Adicione pelo menos uma chave de API gratuita. O app usa os provedores em ordem:
+    quando um atinge o limite, tenta o próximo automaticamente.
+    Chaves ficam salvas apenas neste navegador.<br><br>
+    🟢 <b>Mistral</b>: console.mistral.ai → API Keys<br>
+    🟢 <b>Groq</b>: console.groq.com → API Keys<br>
+    🟢 <b>Gemini</b>: aistudio.google.com → Get API key
+  </p>
+
+  <label>1. Mistral (recomendado)</label>
+  <input id="mistralKey" type="password" placeholder="chave da Mistral">
+  <label>2. Groq</label>
+  <input id="groqKey" type="password" placeholder="chave da Groq">
+  <label>3. Google Gemini</label>
+  <input id="geminiKey" type="password" placeholder="chave do Gemini">
+  <label>4. Personalizado (compatível OpenAI)</label>
+  <input id="customUrl" type="url" placeholder="https://…/v1/chat/completions">
+  <input id="customKey" type="password" placeholder="chave" style="margin-top:8px">
+  <input id="customModel" type="text" placeholder="nome do modelo (ex.: glm-4)" style="margin-top:8px">
+
+  <details>
+    <summary>Modelo da Mistral</summary>
+    <label>Modelo</label>
+    <select id="mistralModel">
+      <option value="mistral-small-latest">Mistral Small (rápido, grátis)</option>
+      <option value="mistral-large-latest">Mistral Large (mais inteligente, pago)</option>
+      <option value="open-mistral-nemo">Open Mistral Nemo (grátis)</option>
+    </select>
+  </details>
+
+  <div class="row">
+    <button class="ghost" id="testBtn">Testar</button>
+    <button class="primary" id="saveBtn">Salvar</button>
+  </div>
+  <div class="status" id="statusLine"></div>
+</dialog>
+
+<script>
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const chat = $('chat'), input = $('input'), sendBtn = $('sendBtn');
+const settingsDlg = $('settingsDlg'), statusLine = $('statusLine');
+
+const CONFIG_KEY = 'aurora.config.v1';
+const CACHE_KEY = 'aurora.cache.v1';
+
+const PROVIDERS = [
+  { id: 'mistral', name: 'Mistral',
+    buildRequest: (cfg, messages) => ({
+      url: 'https://api.mistral.ai/v1/chat/completions',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.mistralKey },
+      body: { model: cfg.mistralModel || 'mistral-small-latest', messages, temperature: 0.7 }
+    }) },
+  { id: 'groq', name: 'Groq',
+    buildRequest: (cfg, messages) => ({
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.groqKey },
+      body: { model: 'llama-3.3-70b-versatile', messages, temperature: 0.7 }
+    }) },
+  { id: 'gemini', name: 'Gemini',
+    buildRequest: (cfg, messages) => ({
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + cfg.geminiKey,
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        system_instruction: { parts: [{ text: messages[0].content }] },
+        contents: messages.slice(1).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }))
+      },
+      gemini: true
+    }) },
+  { id: 'custom', name: 'Personalizado',
+    buildRequest: (cfg, messages) => ({
+      url: cfg.customUrl,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.customKey },
+      body: { model: cfg.customModel || 'default', messages, temperature: 0.7 }
+    }) },
+];
+
+const SYSTEM_PROMPT =
+  'Você é a Aurora, uma assistente de IA prestativa que responde em português do Brasil. ' +
+  'Seja precisa, clara e objetiva. Use listas quando ajudar. Se não souber algo ou a ' +
+  'informação puder estar desatualizada, diga isso honestamente.';
+
+function loadConfig() {
+  try { return JSON.parse(localStorage.getItem(CONFIG_KEY)) || {}; }
+  catch { return {}; }
+}
+function saveConfig(cfg) { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)); }
+
+function activeProviders(cfg) {
+  return PROVIDERS.filter(p => {
+    if (p.id === 'mistral') return !!cfg.mistralKey;
+    if (p.id === 'groq') return !!cfg.groqKey;
+    if (p.id === 'gemini') return !!cfg.geminiKey;
+    if (p.id === 'custom') return !!cfg.customUrl && !!cfg.customKey;
+    return false;
+  });
+}
+
+function cacheGet(key) {
+  try {
+    const cache = JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
+    return cache[key] || null;
+  } catch { return null; }
+}
+function cachePut(key, value) {
+  try {
+    const cache = JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
+    cache[key] = value;
+    const keys = Object.keys(cache);
+    if (keys.length > 300) delete cache[keys[0]];
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+  } catch { /* armazenamento cheio: ignore */ }
+}
+async function hashKey(text) {
+  const data = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function wikiResearch(question) {
+  const langs = ['pt', 'en'];
+  for (const lang of langs) {
+    try {
+      const searchUrl = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search' +
+        '&srsearch=' + encodeURIComponent(question) + '&srlimit=2&format=json&origin=*';
+      const search = await (await fetch(searchUrl)).json();
+      const titles = (search.query?.search || []).map(r => r.title);
+      if (!titles.length) continue;
+      const extractsUrl = 'https://' + lang + '.wikipedia.org/w/api.php?action=query' +
+        '&prop=extracts&exintro=1&explaintext=1&format=json&origin=*&titles=' +
+        encodeURIComponent(titles.join('|'));
+      const data = await (await fetch(extractsUrl)).json();
+      const pages = Object.values(data.query?.pages || {});
+      const text = pages.map(p => p.extract).filter(Boolean).join('\n\n').slice(0, 4000);
+      if (text) {
+        return { context: 'Contexto da Wikipédia (' + lang + '):\n' + text,
+                 source: 'wikipedia.org (' + lang + ') · ' + titles.join(', ') };
+      }
+    } catch { /* tenta próximo idioma */ }
+  }
+  return null;
+}
+
+function extractText(data, isGemini) {
+  if (isGemini) {
+    const parts = data.candidates?.[0]?.content?.parts || [];
+    return parts.map(p => p.text || '').join('').trim();
+  }
+  return data.choices?.[0]?.message?.content?.trim() || '';
+}
+
+async function callProvider(provider, cfg, messages) {
+  const req = provider.buildRequest(cfg, messages);
+  const isGemini = !!req.gemini;
+  const response = await fetch(req.url, {
+    method: 'POST', headers: req.headers, body: JSON.stringify(req.body)
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    const err = new Error('HTTP ' + response.status + ' ' + detail.slice(0, 160));
+    err.rateLimited = response.status === 429 || response.status === 402 || response.status === 401;
+    throw err;
+  }
+  const data = await response.json();
+  const text = extractText(data, isGemini);
+  if (!text) throw new Error('resposta vazia');
+  return text;
+}
+
+function addMessage(role, html, cls) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + (cls || role);
+  div.innerHTML = html;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function renderBot(text) {
+  let html = escapeHtml(text);
+  html = html.replace(/`([^`\n]+)`/g, '<code style="background:#0b1020;padding:1px 5px;border-radius:5px">$1</code>');
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  html = html.replace(/^### (.+)$/gm, '<b>$1</b>');
+  html = html.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  return html;
+}
+
+let busy = false;
+
+async function send() {
+  const question = input.value.trim();
+  if (!question || busy) return;
+  const cfg = loadConfig();
+  const providers = activeProviders(cfg);
+  if (!providers.length) {
+    settingsDlg.showModal();
+    statusLine.textContent = 'Configure pelo menos uma chave de API para começar.';
+    statusLine.className = 'status err';
+    return;
+  }
+
+  busy = true; sendBtn.disabled = true; input.value = ''; input.style.height = 'auto';
+  addMessage('user', escapeHtml(question));
+  const deep = $('researchBtn').classList.contains('active');
+  const typing = addMessage('bot', '<span class="typing"><i></i><i></i><i></i></span>');
+
+  try {
+    const cacheId = await hashKey((deep ? 'D:' : '') + question.toLowerCase());
+    const cached = cacheGet(cacheId);
+    let answer, source = cached ? 'resposta em cache' : null;
+
+    if (cached) {
+      answer = cached.answer;
+    } else {
+      const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
+      if (deep) {
+        const research = await wikiResearch(question);
+        if (research) {
+          messages.push({ role: 'system', content: research.context +
+            '\n\nUse este contexto como base e cite que a consulta veio da Wikipédia.' });
+          source = research.source;
+        } else {
+          source = 'pesquisa web indisponível neste momento';
+        }
+      }
+      messages.push({ role: 'user', content: question });
+
+      let lastError = null;
+      for (const provider of providers) {
+        try {
+          answer = await callProvider(provider, cfg, messages);
+          $('providerLabel').textContent = 'via ' + provider.name;
+          break;
+        } catch (error) {
+          lastError = error;
+          if (error.name === 'TypeError') {
+            lastError = new Error(provider.name + ': bloqueado pelo navegador (CORS)');
+          }
+        }
+      }
+      if (!answer) {
+        throw lastError || new Error('nenhum provedor disponível');
+      }
+      cachePut(cacheId, { answer });
+    }
+
+    typing.remove();
+    const html = renderBot(answer) + (source ? '<span class="src">🔎 ' + escapeHtml(source) + '</span>' : '');
+    addMessage('bot', html);
+  } catch (error) {
+    typing.remove();
+    addMessage('error', '⚠️ ' + escapeHtml(error.message || 'Falha inesperada.') +
+      '<br><small>Verifique a chave nas configurações (⚙) ou tente outro provedor.</small>');
+  } finally {
+    busy = false; sendBtn.disabled = false; input.focus();
+  }
+}
+
+sendBtn.addEventListener('click', send);
+input.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); }
+});
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+});
+$('suggestions').addEventListener('click', (event) => {
+  if (event.target.tagName === 'BUTTON') { input.value = event.target.textContent; send(); }
+});
+$('researchBtn').addEventListener('click', (event) => {
+  event.target.classList.toggle('active');
+  addMessage('system', event.target.classList.contains('active')
+    ? '🌐 Pesquisa profunda ativada: as respostas consultam a Wikipédia antes de responder.'
+    : 'Pesquisa profunda desativada.');
+});
+$('clearBtn').addEventListener('click', () => {
+  chat.querySelectorAll('.msg').forEach(el => el.remove());
+});
+
+$('settingsBtn').addEventListener('click', () => {
+  const cfg = loadConfig();
+  $('mistralKey').value = cfg.mistralKey || '';
+  $('groqKey').value = cfg.groqKey || '';
+  $('geminiKey').value = cfg.geminiKey || '';
+  $('customUrl').value = cfg.customUrl || '';
+  $('customKey').value = cfg.customKey || '';
+  $('customModel').value = cfg.customModel || '';
+  $('mistralModel').value = cfg.mistralModel || 'mistral-small-latest';
+  statusLine.textContent = ''; statusLine.className = 'status';
+  settingsDlg.showModal();
+});
+
+$('saveBtn').addEventListener('click', () => {
+  saveConfig({
+    mistralKey: $('mistralKey').value.trim(),
+    mistralModel: $('mistralModel').value,
+    groqKey: $('groqKey').value.trim(),
+    geminiKey: $('geminiKey').value.trim(),
+    customUrl: $('customUrl').value.trim(),
+    customKey: $('customKey').value.trim(),
+    customModel: $('customModel').value.trim(),
+  });
+  updateProviderLabel();
+  settingsDlg.close();
+  addMessage('system', '✅ Configurações salvas.');
+});
+
+$('testBtn').addEventListener('click', async () => {
+  const cfg = {
+    mistralKey: $('mistralKey').value.trim(), mistralModel: $('mistralModel').value,
+    groqKey: $('groqKey').value.trim(), geminiKey: $('geminiKey').value.trim(),
+    customUrl: $('customUrl').value.trim(), customKey: $('customKey').value.trim(),
+    customModel: $('customModel').value.trim(),
+  };
+  const providers = activeProviders(cfg);
+  if (!providers.length) {
+    statusLine.textContent = 'Nenhuma chave preenchida.';
+    statusLine.className = 'status err';
+    return;
+  }
+  statusLine.textContent = 'Testando ' + providers.length + ' provedor(es)…';
+  statusLine.className = 'status';
+  const results = [];
+  for (const provider of providers) {
+    try {
+      await callProvider(provider, cfg, [
+        { role: 'system', content: 'Responda apenas: ok' },
+        { role: 'user', content: 'teste' },
+      ]);
+      results.push('✅ ' + provider.name);
+    } catch (error) {
+      results.push('❌ ' + provider.name + (error.name === 'TypeError' ? ' (CORS)' : ' (' + error.message.slice(0, 40) + ')'));
+    }
+  }
+  statusLine.textContent = results.join(' · ');
+  statusLine.className = 'status ' + (results.some(r => r.startsWith('✅')) ? 'ok' : 'err');
+});
+
+function updateProviderLabel() {
+  const providers = activeProviders(loadConfig());
+  $('providerLabel').textContent = providers.length
+    ? providers.length + ' provedor(es) · pronto'
+    : 'sem provedor configurado';
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+updateProviderLabel();
+</script>
+</body>
+</html>

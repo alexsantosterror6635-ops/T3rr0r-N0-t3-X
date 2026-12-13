@@ -1,0 +1,18 @@
+{
+  "name": "Aurora IA - Assistente",
+  "short_name": "Aurora IA",
+  "description": "Assistente de IA que responde suas perguntas, com pesquisa profunda e cascata de provedores gratuitos.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1420",
+  "theme_color": "#0f1420",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
